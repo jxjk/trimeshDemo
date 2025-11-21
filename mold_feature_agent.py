@@ -342,25 +342,65 @@ class MoldFeatureAgent:
         # 计算法向量（使用第一个面的法向量作为代表）
         normal = self.mesh.face_normals[face_indices[0]] if len(self.mesh.face_normals) > face_indices[0] else None
         
-        # 计算其他属性
+        # 计算实际体积
+        try:
+            # 创建子网格计算精确体积
+            sub_mesh = self.mesh.submesh([[face_indices]], append=True)[0]
+            volume = sub_mesh.volume if hasattr(sub_mesh, 'volume') else None
+        except:
+            volume = None
+        
+        # 计算深度（Z方向尺寸）
         depth = bounding_box.get('height', 0)
         radius = None
         length = None
-        volume = None
         
         # 根据特征类型计算特定属性
-        if feature_type in [MoldFeatureType.COOLING_CHANNEL]:
-            # 对于管状特征，估算半径
-            radius = min(bounding_box.get('length', 0), 
-                         bounding_box.get('width', 0),
-                         bounding_box.get('height', 0)) / 2
+        if feature_type in [MoldFeatureType.COOLING_CHANNEL, MoldFeatureType.EJECTOR_PIN]:
+            # 对于管状特征（冷却水道、顶针），估算半径
+            # 使用最小的两个维度的平均值的一半作为半径估算
+            dims = sorted([
+                bounding_box.get('length', 0), 
+                bounding_box.get('width', 0),
+                bounding_box.get('height', 0)
+            ])
+            # 取较小的两个维度
+            minor_dims = dims[:2]
+            # 半径约为较小维度平均值的一半
+            radius = np.mean(minor_dims) / 2
             
-        if feature_type in [MoldFeatureType.RUNNER, MoldFeatureType.GATE]:
-            # 对于流道特征，计算长度
+        elif feature_type in [MoldFeatureType.RUNNER, MoldFeatureType.GATE]:
+            # 对于流道/浇口特征，计算长度和直径
+            # 长度为最大维度
             length = max(bounding_box.get('length', 0), 
-                         bounding_box.get('width', 0),
-                         bounding_box.get('height', 0))
-                         
+                        bounding_box.get('width', 0),
+                        bounding_box.get('height', 0))
+            # 直径基于最小的两个维度
+            dims = sorted([
+                bounding_box.get('length', 0), 
+                bounding_box.get('width', 0),
+                bounding_box.get('height', 0)
+            ])
+            # 管道直径约为较小维度的平均值
+            diameter = np.mean(dims[:2])
+            radius = diameter / 2
+            
+        elif feature_type in [MoldFeatureType.CORE, MoldFeatureType.CAVITY]:
+            # 对于型芯/型腔，长度为最大维度
+            length = max(bounding_box.get('length', 0), 
+                        bounding_box.get('width', 0),
+                        bounding_box.get('height', 0))
+            
+        elif feature_type in [MoldFeatureType.PARTING_SURFACE, MoldFeatureType.PARTING_LINE]:
+            # 对于分型面/线，长度为最大维度
+            length = max(bounding_box.get('length', 0), 
+                        bounding_box.get('width', 0),
+                        bounding_box.get('height', 0))
+            # 分型面通常是扁平结构，深度方向为最小维度
+            depth = min(bounding_box.get('length', 0), 
+                       bounding_box.get('width', 0),
+                       bounding_box.get('height', 0))
+            
         return MoldFeature(
             feature_type=feature_type,
             faces=face_indices,

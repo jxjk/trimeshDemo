@@ -440,13 +440,38 @@ class RotationalFeatureAgent:
         if normal is not None:
             normal = normal / np.linalg.norm(normal)
         
+        # 计算其他属性
+        depth = bounding_box.get('height', 0)
+        length = bounding_box.get('length', 0)
+        width = bounding_box.get('width', 0)
+        
+        # 计算直径和半径
+        diameter = min(length, width) if length > 0 and width > 0 else None
+        radius = diameter / 2 if diameter else None
+        
+        # 判断是否为内特征（基于法向量与从中心指向原点的向量的关系）
+        is_inner = False
+        if normal is not None and len(unique_vertices) > 0:
+            # 计算从特征中心到原点的向量
+            center_to_origin = -centroid
+            center_to_origin_norm = center_to_origin / np.linalg.norm(center_to_origin)
+            
+            # 如果法向量与中心到原点向量夹角小于90度，则为内特征
+            dot_product = np.dot(normal, center_to_origin_norm)
+            is_inner = dot_product > 0
+        
         return RotationalFeature(
             feature_type=feature_type,
             faces=face_indices,
             vertices=unique_vertices,
             centroid=centroid,
             bounding_box=bounding_box,
-            normal=normal
+            normal=normal,
+            depth=depth,
+            diameter=diameter,
+            length=length,
+            radius=radius,
+            is_inner=is_inner
         )
     
     def _calculate_bounding_box(self, vertices: np.ndarray) -> Dict[str, float]:

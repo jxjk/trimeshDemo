@@ -172,32 +172,40 @@ else:
                         for feature_type, count in stats["feature_types"].items():
                             st.write(f"- {feature_type}: {count}")
                     
-                    # 显示特征详情
-                    if "feature_details" in stats:
-                        st.subheader("特征详情")
-                        
-                        # 允许用户选择要查看的特征类型
-                        all_feature_types = list(set([f.get('type', 'unknown') for f in stats["feature_details"]]))
-                        selected_features = st.multiselect(
-                            "选择要查看的特征类型",
-                            options=all_feature_types,
-                            default=all_feature_types
-                        )
-                        
-                        # 显示选中的特征
-                        for feature in stats["feature_details"]:
-                            if feature.get('type') in selected_features:
-                                with st.expander(f"特征: {feature.get('type', 'unknown')}"):
-                                    st.json(feature)
+                    # 显示详细特征信息
+                    st.subheader("详细特征信息")
+                    feature_details = stats.get("feature_details", [])
                     
-                    # 生成优化建议
+                    if feature_details:
+                        # 创建特征详细信息表格
+                        feature_table_data = []
+                        for detail in feature_details:
+                            row = {
+                                "特征类型": detail.get("type", "未知"),
+                                "面数量": detail.get("face_count", 0),
+                                "顶点数量": detail.get("vertex_count", 0),
+                                "中心点X": f"{detail.get('centroid', [0, 0, 0])[0]:.3f}",
+                                "中心点Y": f"{detail.get('centroid', [0, 0, 0])[1]:.3f}",
+                                "中心点Z": f"{detail.get('centroid', [0, 0, 0])[2]:.3f}",
+                                "长度": f"{detail.get('length', 0):.3f}" if detail.get('length') else "N/A",
+                                "宽度": f"{detail.get('width', 0):.3f}" if detail.get('width') else "N/A",
+                                "高度": f"{detail.get('depth', 0):.3f}" if detail.get('depth') else "N/A",
+                                "直径": f"{detail.get('diameter', 0):.3f}" if detail.get('diameter') else "N/A",
+                                "半径": f"{detail.get('radius', 0):.3f}" if detail.get('radius') else "N/A"
+                            }
+                            feature_table_data.append(row)
+                        
+                        # 显示表格
+                        st.dataframe(feature_table_data, use_container_width=True)
+                    else:
+                        st.info("暂无详细特征信息")
+                    
+                    # 显示优化建议
                     st.subheader("加工优化建议")
-                    recommendations = generate_optimization_recommendations(result, stats)
+                    for i, recommendation in enumerate(recommendations, 1):
+                        st.markdown(f"{i}. {recommendation}")
                     
-                    for rec in recommendations:
-                        st.markdown(f"- {rec}")
-                        
-                    # 导出功能
+                    # 导出结果
                     st.subheader("导出结果")
                     if st.button("导出分析报告 (JSON)"):
                         # 生成报告文件

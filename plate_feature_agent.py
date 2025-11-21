@@ -383,6 +383,11 @@ class PlateFeatureAgent:
         
         # 计算其他属性
         depth = bounding_box.get('height', 0)
+        length = bounding_box.get('length', 0)
+        width = bounding_box.get('width', 0)
+        
+        # 计算直径（如果是圆形特征）
+        diameter = min(length, width) if length > 0 and width > 0 else None
         
         return PlateFeature(
             feature_type=feature_type,
@@ -391,7 +396,10 @@ class PlateFeatureAgent:
             centroid=centroid,
             bounding_box=bounding_box,
             normal=normal,
-            depth=depth
+            depth=depth,
+            diameter=diameter,
+            length=length,
+            width=width
         )
     
     def _calculate_bounding_box(self, vertices: np.ndarray) -> Dict[str, float]:
