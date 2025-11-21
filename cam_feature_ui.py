@@ -172,40 +172,58 @@ else:
                         for feature_type, count in stats["feature_types"].items():
                             st.write(f"- {feature_type}: {count}")
                     
-                    # 显示详细特征信息
-                    st.subheader("详细特征信息")
-                    feature_details = stats.get("feature_details", [])
-                    
-                    if feature_details:
-                        # 创建特征详细信息表格
-                        feature_table_data = []
-                        for detail in feature_details:
-                            row = {
-                                "特征类型": detail.get("type", "未知"),
-                                "面数量": detail.get("face_count", 0),
-                                "顶点数量": detail.get("vertex_count", 0),
-                                "中心点X": f"{detail.get('centroid', [0, 0, 0])[0]:.3f}",
-                                "中心点Y": f"{detail.get('centroid', [0, 0, 0])[1]:.3f}",
-                                "中心点Z": f"{detail.get('centroid', [0, 0, 0])[2]:.3f}",
-                                "长度": f"{detail.get('length', 0):.3f}" if detail.get('length') else "N/A",
-                                "宽度": f"{detail.get('width', 0):.3f}" if detail.get('width') else "N/A",
-                                "高度": f"{detail.get('depth', 0):.3f}" if detail.get('depth') else "N/A",
-                                "直径": f"{detail.get('diameter', 0):.3f}" if detail.get('diameter') else "N/A",
-                                "半径": f"{detail.get('radius', 0):.3f}" if detail.get('radius') else "N/A"
-                            }
-                            feature_table_data.append(row)
+                    # 显示特征详情
+                    if "feature_details" in stats:
+                        st.subheader("特征详情")
                         
-                        # 显示表格
-                        st.dataframe(feature_table_data, use_container_width=True)
-                    else:
-                        st.info("暂无详细特征信息")
+                        # 允许用户选择要查看的特征类型
+                        all_feature_types = list(set([f.get('feature_type', 'unknown') for f in stats["feature_details"]]))
+                        selected_features = st.multiselect(
+                            "选择要查看的特征类型",
+                            options=all_feature_types,
+                            default=all_feature_types
+                        )
+                        
+                        # 显示选中的特征
+                        for feature in stats["feature_details"]:
+                            if feature.get('feature_type') in selected_features:
+                                with st.expander(f"特征: {feature.get('feature_type', 'unknown')} #{stats['feature_details'].index(feature)+1}"):
+                                    col1, col2 = st.columns(2)
+                                    
+                                    with col1:
+                                        st.write("**基本属性:**")
+                                        st.write(f"- 面数: {feature.get('face_count', 0)}")
+                                        st.write(f"- 顶点数: {feature.get('vertex_count', 0)}")
+                                        st.write(f"- 中心点: [{', '.join([f'{x:.3f}' for x in feature.get('centroid', [])])}]")
+                                    
+                                    with col2:
+                                        st.write("**几何尺寸:**")
+                                        if feature.get('diameter') is not None:
+                                            st.write(f"- 直径: {feature['diameter']:.3f}")
+                                        if feature.get('radius') is not None:
+                                            st.write(f"- 半径: {feature['radius']:.3f}")
+                                        if feature.get('length') is not None:
+                                            st.write(f"- 长度: {feature['length']:.3f}")
+                                        if feature.get('width') is not None:
+                                            st.write(f"- 宽度: {feature['width']:.3f}")
+                                        if feature.get('depth') is not None:
+                                            st.write(f"- 深度: {feature['depth']:.3f}")
+                                    
+                                    # 显示边界框信息
+                                    st.write("**边界框信息:**")
+                                    bbox = feature.get('bounding_box', {})
+                                    if bbox:
+                                        st.write(f"- 尺寸: X={bbox.get('length', 0):.3f}, Y={bbox.get('width', 0):.3f}, Z={bbox.get('height', 0):.3f}")
+                                        st.write(f"- 体积: {bbox.get('volume', 0):.3f}")
                     
-                    # 显示优化建议
+                    # 生成优化建议
                     st.subheader("加工优化建议")
-                    for i, recommendation in enumerate(recommendations, 1):
-                        st.markdown(f"{i}. {recommendation}")
+                    recommendations = generate_optimization_recommendations(result, stats)
                     
-                    # 导出结果
+                    for rec in recommendations:
+                        st.markdown(f"- {rec}")
+                        
+                    # 导出功能
                     st.subheader("导出结果")
                     if st.button("导出分析报告 (JSON)"):
                         # 生成报告文件

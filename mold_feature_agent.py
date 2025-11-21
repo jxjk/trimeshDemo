@@ -31,7 +31,24 @@ class MoldFeature:
     depth: float = 0.0                # 深度
     radius: float = None              # 半径
     length: float = None              # 长度
+    width: float = None               # 宽度
     volume: float = None              # 体积
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """将特征转换为字典格式，用于JSON序列化"""
+        return {
+            "feature_type": self.feature_type.value,
+            "face_count": len(self.faces),
+            "vertex_count": len(self.vertices) if self.vertices is not None else 0,
+            "centroid": self.centroid.tolist() if self.centroid is not None else None,
+            "bounding_box": self.bounding_box,
+            "normal": self.normal.tolist() if self.normal is not None else None,
+            "depth": self.depth,
+            "radius": self.radius,
+            "length": self.length,
+            "width": self.width,
+            "volume": self.volume
+        }
 
 
 class MoldFeatureAgent:
@@ -342,65 +359,26 @@ class MoldFeatureAgent:
         # 计算法向量（使用第一个面的法向量作为代表）
         normal = self.mesh.face_normals[face_indices[0]] if len(self.mesh.face_normals) > face_indices[0] else None
         
-        # 计算实际体积
-        try:
-            # 创建子网格计算精确体积
-            sub_mesh = self.mesh.submesh([[face_indices]], append=True)[0]
-            volume = sub_mesh.volume if hasattr(sub_mesh, 'volume') else None
-        except:
-            volume = None
-        
-        # 计算深度（Z方向尺寸）
+        # 计算其他属性
         depth = bounding_box.get('height', 0)
         radius = None
         length = None
+        width = None
+        volume = None
         
         # 根据特征类型计算特定属性
-        if feature_type in [MoldFeatureType.COOLING_CHANNEL, MoldFeatureType.EJECTOR_PIN]:
-            # 对于管状特征（冷却水道、顶针），估算半径
-            # 使用最小的两个维度的平均值的一半作为半径估算
-            dims = sorted([
-                bounding_box.get('length', 0), 
-                bounding_box.get('width', 0),
-                bounding_box.get('height', 0)
-            ])
-            # 取较小的两个维度
-            minor_dims = dims[:2]
-            # 半径约为较小维度平均值的一半
-            radius = np.mean(minor_dims) / 2
+        if feature_type in [MoldFeatureType.COOLING_CHANNEL]:
+            # 对于管状特征，估算半径
+            radius = min(bounding_box.get('length', 0), 
+                         bounding_box.get('width', 0),
+                         bounding_box.get('height', 0)) / 2
             
-        elif feature_type in [MoldFeatureType.RUNNER, MoldFeatureType.GATE]:
-            # 对于流道/浇口特征，计算长度和直径
-            # 长度为最大维度
+        if feature_type in [MoldFeatureType.RUNNER, MoldFeatureType.GATE]:
+            # 对于流道特征，计算长度
             length = max(bounding_box.get('length', 0), 
-                        bounding_box.get('width', 0),
-                        bounding_box.get('height', 0))
-            # 直径基于最小的两个维度
-            dims = sorted([
-                bounding_box.get('length', 0), 
-                bounding_box.get('width', 0),
-                bounding_box.get('height', 0)
-            ])
-            # 管道直径约为较小维度的平均值
-            diameter = np.mean(dims[:2])
-            radius = diameter / 2
-            
-        elif feature_type in [MoldFeatureType.CORE, MoldFeatureType.CAVITY]:
-            # 对于型芯/型腔，长度为最大维度
-            length = max(bounding_box.get('length', 0), 
-                        bounding_box.get('width', 0),
-                        bounding_box.get('height', 0))
-            
-        elif feature_type in [MoldFeatureType.PARTING_SURFACE, MoldFeatureType.PARTING_LINE]:
-            # 对于分型面/线，长度为最大维度
-            length = max(bounding_box.get('length', 0), 
-                        bounding_box.get('width', 0),
-                        bounding_box.get('height', 0))
-            # 分型面通常是扁平结构，深度方向为最小维度
-            depth = min(bounding_box.get('length', 0), 
-                       bounding_box.get('width', 0),
-                       bounding_box.get('height', 0))
-            
+                         bounding_box.get('width', 0),
+                         bounding_box.get('height', 0))
+                         
         return MoldFeature(
             feature_type=feature_type,
             faces=face_indices,
@@ -411,6 +389,7 @@ class MoldFeatureAgent:
             depth=depth,
             radius=radius,
             length=length,
+            width=width,
             volume=volume
         )
     
@@ -464,33 +443,30 @@ class MoldFeatureAgent:
         return self.features
     
     def get_feature_statistics(self) -> Dict[str, Any]:
-        """获取特征统计信息"""
+        """获取特征统计信息，包含详细的尺寸信息"""
         stats = {
             'total_features': len(self.features),
             'feature_types': {},
             'feature_details': []
         }
         
-        # 统计各类特征数量
+        # 统计各特征类型数量和详细信息
         for feature in self.features:
             feature_type = feature.feature_type.value
-            if feature_type not in stats['feature_types']:
-                stats['feature_types'][feature_type] = 0
-            stats['feature_types'][feature_type] += 1
+            stats['feature_types'][feature_type] = stats['feature_types'].get(feature_type, 0) + 1
             
-            # 添加详细信息
-            stats['feature_details'].append({
-                'type': feature_type,
-                'face_count': len(feature.faces),
-                'vertex_count': len(feature.vertices),
-                'centroid': feature.centroid.tolist(),
-                'bounding_box': feature.bounding_box,
-                'depth': feature.depth,
-                'radius': feature.radius,
-                'length': feature.length
-            })
-            
+            # 添加特征详细信息
+            feature_detail = feature.to_dict()
+            stats['feature_details'].append(feature_detail)
+        
         return stats
+    
+    def export_features_to_json(self, file_path: str):
+        """将识别的特征导出为JSON文件"""
+        stats = self.get_feature_statistics()
+        with open(file_path, 'w', encoding='utf-8') as f:
+            json.dump(stats, f, ensure_ascii=False, indent=2)
+        print(f"模具特征信息已导出到 {file_path}")
     
     def visualize_features(self):
         """可视化识别的特征"""
@@ -525,13 +501,6 @@ class MoldFeatureAgent:
         self.mesh.visual.face_colors = face_colors
         scene = trimesh.Scene(self.mesh)
         scene.show()
-    
-    def export_features_to_json(self, file_path: str):
-        """将识别的特征导出为JSON文件"""
-        stats = self.get_feature_statistics()
-        with open(file_path, 'w', encoding='utf-8') as f:
-            json.dump(stats, f, ensure_ascii=False, indent=2)
-        print(f"特征信息已导出到 {file_path}")
 
 
 # 使用示例

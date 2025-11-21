@@ -33,7 +33,25 @@ class RotationalFeature:
     diameter: float = None                      # 直径
     length: float = None                        # 长度
     radius: float = None                        # 半径
+    width: float = None                         # 宽度
     is_inner: bool = False                      # 是否为内特征（孔、内槽等）
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """将特征转换为字典格式，用于JSON序列化"""
+        return {
+            "feature_type": self.feature_type.value,
+            "face_count": len(self.faces),
+            "vertex_count": len(self.vertices) if self.vertices is not None else 0,
+            "centroid": self.centroid.tolist() if self.centroid is not None else None,
+            "bounding_box": self.bounding_box,
+            "normal": self.normal.tolist() if self.normal is not None else None,
+            "depth": self.depth,
+            "diameter": self.diameter,
+            "length": self.length,
+            "radius": self.radius,
+            "width": self.width,
+            "is_inner": self.is_inner
+        }
 
 
 class RotationalFeatureAgent:
@@ -440,38 +458,13 @@ class RotationalFeatureAgent:
         if normal is not None:
             normal = normal / np.linalg.norm(normal)
         
-        # 计算其他属性
-        depth = bounding_box.get('height', 0)
-        length = bounding_box.get('length', 0)
-        width = bounding_box.get('width', 0)
-        
-        # 计算直径和半径
-        diameter = min(length, width) if length > 0 and width > 0 else None
-        radius = diameter / 2 if diameter else None
-        
-        # 判断是否为内特征（基于法向量与从中心指向原点的向量的关系）
-        is_inner = False
-        if normal is not None and len(unique_vertices) > 0:
-            # 计算从特征中心到原点的向量
-            center_to_origin = -centroid
-            center_to_origin_norm = center_to_origin / np.linalg.norm(center_to_origin)
-            
-            # 如果法向量与中心到原点向量夹角小于90度，则为内特征
-            dot_product = np.dot(normal, center_to_origin_norm)
-            is_inner = dot_product > 0
-        
         return RotationalFeature(
             feature_type=feature_type,
             faces=face_indices,
             vertices=unique_vertices,
             centroid=centroid,
             bounding_box=bounding_box,
-            normal=normal,
-            depth=depth,
-            diameter=diameter,
-            length=length,
-            radius=radius,
-            is_inner=is_inner
+            normal=normal
         )
     
     def _calculate_bounding_box(self, vertices: np.ndarray) -> Dict[str, float]:
@@ -528,43 +521,30 @@ class RotationalFeatureAgent:
         return self.features
     
     def get_feature_statistics(self) -> Dict[str, Any]:
-        """获取特征统计信息"""
+        """获取特征统计信息，包含详细的尺寸信息"""
         stats = {
             'total_features': len(self.features),
             'feature_types': {},
             'feature_details': []
         }
         
-        # 统计各类特征数量
+        # 统计各特征类型数量和详细信息
         for feature in self.features:
             feature_type = feature.feature_type.value
-            if feature_type not in stats['feature_types']:
-                stats['feature_types'][feature_type] = 0
-            stats['feature_types'][feature_type] += 1
+            stats['feature_types'][feature_type] = stats['feature_types'].get(feature_type, 0) + 1
             
-            # 添加详细信息
-            detail = {
-                'type': feature_type,
-                'face_count': len(feature.faces),
-                'vertex_count': len(feature.vertices),
-                'centroid': feature.centroid.tolist(),
-                'bounding_box': feature.bounding_box,
-                'is_inner': feature.is_inner
-            }
-            
-            # 添加特定属性
-            if feature.diameter:
-                detail['diameter'] = feature.diameter
-            if feature.length:
-                detail['length'] = feature.length
-            if feature.depth:
-                detail['depth'] = feature.depth
-            if feature.radius:
-                detail['radius'] = feature.radius
-                
-            stats['feature_details'].append(detail)
-            
+            # 添加特征详细信息
+            feature_detail = feature.to_dict()
+            stats['feature_details'].append(feature_detail)
+        
         return stats
+    
+    def export_features_to_json(self, file_path: str):
+        """将识别的特征导出为JSON文件"""
+        stats = self.get_feature_statistics()
+        with open(file_path, 'w', encoding='utf-8') as f:
+            json.dump(stats, f, ensure_ascii=False, indent=2)
+        print(f"回转体零件特征信息已导出到 {file_path}")
     
     def visualize_features(self):
         """可视化识别的特征"""
@@ -600,14 +580,6 @@ class RotationalFeatureAgent:
         self.mesh.visual.face_colors = face_colors
         scene = trimesh.Scene(self.mesh)
         scene.show()
-    
-    def export_features_to_json(self, file_path: str):
-        """将识别的特征导出为JSON文件"""
-        stats = self.get_feature_statistics()
-        with open(file_path, 'w', encoding='utf-8') as f:
-            json.dump(stats, f, ensure_ascii=False, indent=2)
-        print(f"特征信息已导出到 {file_path}")
-
 
 # 使用示例
 def main():
