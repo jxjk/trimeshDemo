@@ -6,8 +6,17 @@ import os
 import tempfile
 from typing import Dict, Any, List, Optional
 
+import sys
+import os
+# 添加项目根目录到模块搜索路径
+sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
+
 # 导入我们创建的特征管理Agent
-from model_feature_manager import FeatureManagerAgent, PartType
+from agents.model_feature_manager import FeatureManagerAgent, PartType
+# 导入API密钥管理器
+from utils.api_key_manager import APIKeyManager
+# 导入CAM评估功能
+from agents.simplified_cam_assessment_agent import analyze_model_machinability
 
 
 # 设置页面配置
@@ -24,6 +33,33 @@ st.markdown("---")
 
 # 侧边栏
 st.sidebar.header("系统设置")
+
+# API密钥管理
+st.sidebar.subheader("API认证")
+api_manager = APIKeyManager()
+
+# 检查是否已设置API密钥
+if not api_manager.get_api_key():
+    st.sidebar.warning("未设置API密钥，部分功能可能受限")
+    if st.sidebar.button("设置API密钥"):
+        # 创建一个弹窗来输入API密钥
+        with st.sidebar.expander("输入API密钥", expanded=True):
+            api_key_input = st.text_input("API Key:", type="password")
+            if st.button("保存API密钥"):
+                if api_key_input:
+                    if api_manager.save_api_key(api_key_input):
+                        st.success("API密钥已保存！")
+                        st.rerun()
+                    else:
+                        st.error("保存失败")
+                else:
+                    st.warning("请输入API密钥")
+else:
+    st.sidebar.success("API密钥已设置")
+    if st.sidebar.button("清除API密钥"):
+        if api_manager.clear_api_key():
+            st.sidebar.success("API密钥已清除")
+            st.rerun()
 
 # 文件上传
 st.sidebar.subheader("上传3D模型")
@@ -51,6 +87,9 @@ selected_part_type = st.sidebar.selectbox(
 
 # 处理按钮
 process_button = st.sidebar.button("开始分析", type="primary", use_container_width=True)
+
+# 检查API密钥是否已设置
+api_key_available = api_manager.get_api_key() is not None and len(api_manager.get_api_key()) > 0
 
 # 显示说明信息
 st.sidebar.markdown("---")
@@ -138,6 +177,11 @@ else:
     
     # 处理按钮事件
     if process_button:
+        # 检查API密钥是否可用
+        if not api_key_available:
+            st.warning("⚠️ 警告: 未设置API密钥，某些高级功能可能不可用。请在侧边栏设置API密钥。")
+            # 仍然允许用户继续，但显示警告
+        
         with st.spinner("正在分析模型..."):
             try:
                 # 创建特征管理Agent
@@ -222,21 +266,73 @@ else:
                     
                     for rec in recommendations:
                         st.markdown(f"- {rec}")
+                    
+                    # CAM可加工性与成本评估
+                    st.subheader("CAM可加工性与成本评估")
+                    with st.spinner("正在评估模型可加工性..."):
+                        try:
+                            # 使用完整的临时文件路径进行评估
+                            cam_assessment = analyze_model_machinability(temp_file_path)
+                            
+                            if "error" in cam_assessment:
+                                st.error(f"评估错误: {cam_assessment['error']}")
+                            else:
+                                # 显示评估结果
+                                col1, col2, col3 = st.columns(3)
+                                col1.metric("难度等级", cam_assessment["assessment"]["difficulty_level"])
+                                col2.metric("复杂度评分", f"{cam_assessment['assessment']['complexity_score']}/100")
+                                col3.metric("预估加工时间", f"{cam_assessment['estimates']['processing_time_hours']} 小时")
+                                
+                                # 显示成本估算
+                                st.write("**成本估算:**")
+                                cost_cols = st.columns(3)
+                                with cost_cols[0]:
+                                    st.write(f"材料成本: ¥{cam_assessment['estimates']['material_cost']:.2f}")
+                                    st.write(f"加工成本: ¥{cam_assessment['estimates']['machining_cost']:.2f}")
+                                with cost_cols[1]:
+                                    st.write(f"刀具成本: ¥{cam_assessment['estimates']['tool_cost']:.2f}")
+                                    st.write(f"夹具成本: ¥{cam_assessment['estimates']['fixture_cost']:.2f}")
+                                with cost_cols[2]:
+                                    st.write(f"总成本: ¥{cam_assessment['estimates']['total_cost']:.2f}")
+                                
+                                # 显示几何特性
+                                st.write("**几何特性:**")
+                                geom = cam_assessment["geometry"]
+                                st.write(f"- 体积: {geom['volume_cm3']} cm³")
+                                st.write(f"- 重量: {geom['weight_kg']} kg")
+                                st.write(f"- 尺寸: {geom['dimensions_mm']['length']} × {geom['dimensions_mm']['width']} × {geom['dimensions_mm']['height']} mm")
+                                
+                                # 显示评估建议
+                                if cam_assessment["recommendations"]:
+                                    st.write("**评估建议:**")
+                                    for rec in cam_assessment["recommendations"]:
+                                        st.markdown(f"- {rec}")
+                        
+                        except Exception as e:
+                            st.error(f"执行CAM评估时出错: {str(e)}")
                         
                     # 导出功能
                     st.subheader("导出结果")
-                    if st.button("导出分析报告 (JSON)"):
+                    # 确保recommendations变量存在
+                    if 'recommendations' not in locals():
+                        recommendations = generate_optimization_recommendations(result, stats)
+                    if 'cam_assessment' not in locals():
+                        cam_assessment = None
+                    
+                    if st.button("导出完整分析报告 (JSON)"):
                         # 生成报告文件
                         report_data = {
                             "model_file": uploaded_file.name,
                             "part_type": result["part_type"],
                             "analysis_result": result,
-                            "recommendations": recommendations
+                            "recommendations": recommendations,
+                            "cam_assessment": cam_assessment if cam_assessment and "error" not in cam_assessment else None,
+                            "api_key_set": api_key_available  # 记录API密钥状态
                         }
                         
                         # 提供下载链接
                         st.download_button(
-                            label="下载报告",
+                            label="下载完整报告",
                             data=json.dumps(report_data, indent=2, ensure_ascii=False),
                             file_name=f"cam_analysis_{os.path.splitext(uploaded_file.name)[0]}.json",
                             mime="application/json"

@@ -1,0 +1,253 @@
+# Trimesh API 接口与使用说明中文文档
+
+## 1. 核心类和模块
+
+### 1.1 Trimesh 类
+
+Trimesh 类是 trimesh 库的核心，用于表示和操作三角网格。
+
+#### 构造函数
+```python
+Trimesh(vertices=None, faces=None, face_normals=None, vertex_normals=None,
+        face_colors=None, vertex_colors=None, metadata=None, process=True,
+        validate=False, use_embree=True, visual=None, **kwargs)
+```
+
+参数说明：
+- vertices ((n, 3) float): 顶点坐标数组
+- faces ((m, 3) 或 (m, 4) int): 三角面或四边面数组（加载时会被三角化）
+- face_normals ((m, 3) float): 面法线向量数组
+- vertex_normals ((n, 3) float): 顶点法线向量数组
+- face_colors ((n, 3|4) uint8): 面颜色数组
+- vertex_colors ((n, 3|4) uint8): 顶点颜色数组
+- metadata (dict): 关于网格的元数据
+- process (bool): 如果为True，将立即移除NaN和Inf值并合并顶点
+- validate (bool): 如果为True，将立即移除退化和重复的面
+- use_embree (bool): 如果为True，尝试使用pyembree光线追踪器
+
+#### 主要属性
+- area: 网格总面积
+- area_faces: 每个面的面积
+- body_count: 网格中相连顶点组的数量
+- bounds: 网格的轴对齐边界框
+- center_mass: 体积中心（质心）
+- centroid: 面积加权的三角形中心平均值
+- euler_number: 网格的欧拉数
+- extents: 边界框的尺寸
+- faces: 面索引数组
+- face_normals: 面法线数组
+- is_watertight: 网格是否封闭
+- is_winding_consistent: 面缠绕方向是否一致
+- moment_inertia: 惯性矩矩阵
+- volume: 网格体积（如果是封闭网格）
+- vertices: 顶点坐标数组
+- vertex_normals: 顶点法线数组
+
+#### 主要方法
+- apply_transform(matrix): 使用齐次变换矩阵变换网格
+- apply_translation(translation): 应用平移变换
+- copy(): 返回网格的一个副本
+- export(file_obj=None, file_type=None): 导出网格到文件
+- fill_holes(): 填补网格中的孔洞
+- fix_normals(): 修复面法线方向
+- intersection(other): 与其他网格求交集
+- sample(count): 在网格表面采样点
+- show(): 显示网格
+- simplify_quadric_decimation(face_count): 网格简化
+- split(): 根据连接组件拆分网格
+- subdivision_loop(iterations=1): Loop细分算法
+
+### 1.2 Scene 类
+
+Scene 类用于管理复杂的场景，包含多个几何体和它们之间的变换关系。
+
+#### 构造函数
+```python
+Scene(geometry=None, base_frame='world', metadata=None, graph=None,
+      camera=None, lights=None, camera_transform=None)
+```
+
+#### 主要属性
+- camera: 相机对象
+- lights: 光照列表
+- geometry: 几何体字典
+- bounds: 场景边界
+- extents: 场景尺寸
+- scale: 场景尺度
+- is_empty: 场景是否为空
+
+#### 主要方法
+- add_geometry(geometry, node_name=None, geom_name=None, 
+               transform=None, parent_node_name=None): 添加几何体
+- camera_rays(): 生成相机光线
+- export(file_obj=None, file_type=None): 导出场景
+- save_image(resolution=None, **kwargs): 保存场景图像
+- show(): 显示场景
+- to_mesh(): 将场景转换为单一网格
+
+### 1.3 Camera 类
+
+Camera 类表示场景中的相机参数。
+
+#### 构造函数
+```python
+Camera(name=None, resolution=None, focal=None, fov=None, 
+       z_near=0.01, z_far=1000.0)
+```
+
+#### 主要属性
+- K: 相机内参矩阵
+- resolution: 分辨率（高度，宽度）
+- focal: 焦距（像素）
+- fov: 视野角度（度）
+
+#### 主要方法
+- look_at(points, rotation=None, distance=None, center=None): 生成看向指定点的变换
+- to_rays(): 计算光线方向向量
+
+## 2. 加载和导出函数
+
+### 2.1 加载函数
+
+```python
+# 加载网格
+trimesh.load_mesh(file_obj, file_type=None, resolver=None, **kwargs)
+
+# 加载场景
+trimesh.load(file_obj, file_type=None, resolver=None, 
+             force=None, **kwargs)
+
+# 加载远程文件
+trimesh.load_remote(url, file_type=None, **kwargs)
+```
+
+支持的文件格式：
+- STL (二进制/ASCII)
+- OBJ
+- PLY (二进制/ASCII)
+- GLTF/GLB 2.0
+- OFF
+- 3MF
+- XAML
+- 3DXML
+- COLLADA (DAE)
+- STEP
+
+### 2.2 导出函数
+
+```python
+# 导出网格
+trimesh.exchange.export.export_mesh(mesh, file_obj, file_type=None, 
+                                   resolver=None, **kwargs)
+
+# 导出场景
+trimesh.exchange.export.export_scene(scene, file_obj, file_type=None, 
+                                    resolver=None, **kwargs)
+```
+
+## 3. 实用工具模块
+
+### 3.1 布尔运算
+```python
+# 使用Blender进行布尔运算
+trimesh.interfaces.blender.boolean(meshes, operation='difference')
+```
+
+### 3.2 碰撞检测
+```python
+# 创建碰撞检测器
+trimesh.collision.CollisionManager()
+
+# 添加网格
+manager.add_object(name, mesh, transform=None)
+
+# 检测碰撞
+manager.in_collision_single(mesh, transform=None)
+manager.in_collision_internal()
+```
+
+### 3.3 体素化
+```python
+# 体素化网格
+trimesh.voxel.VoxelGrid(encoding, transform=None, metadata=None)
+
+# 从网格创建体素
+mesh.voxelized(pitch, method='subdivide')
+```
+
+### 3.4 路径操作
+```python
+# 2D路径
+trimesh.path.Path2D(entities=None, vertices=None, metadata=None)
+
+# 3D路径
+trimesh.path.Path3D(entities=None, vertices=None, metadata=None)
+```
+
+## 4. 常用操作示例
+
+### 4.1 基本网格操作
+```python
+import trimesh
+import numpy as np
+
+# 从顶点和面创建网格
+vertices = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+faces = [[0, 1, 2]]
+mesh = trimesh.Trimesh(vertices=vertices, faces=faces)
+
+# 加载网格文件
+mesh = trimesh.load_mesh('model.stl')
+
+# 检查网格属性
+print(f"网格是否封闭: {mesh.is_watertight}")
+print(f"网格体积: {mesh.volume}")
+
+# 应用变换
+transform = trimesh.transformations.translation_matrix([1, 0, 0])
+mesh.apply_transform(transform)
+
+# 显示网格
+mesh.show()
+```
+
+### 4.2 场景操作
+```python
+# 创建场景
+scene = trimesh.Scene()
+
+# 添加几何体
+scene.add_geometry(mesh, node_name="my_mesh")
+
+# 设置相机
+scene.set_camera(angles=[np.pi/4, 0, 0], distance=2)
+
+# 显示场景
+scene.show()
+```
+
+### 4.3 网格分析
+```python
+# 计算截面
+section = mesh.section(plane_normal=[0, 0, 1], plane_origin=[0, 0, 0])
+
+# 计算凸包
+convex_hull = mesh.convex_hull
+
+# 计算最近点
+closest_point, distance = trimesh.proximity.closest_point(mesh, [[0, 0, 1]])
+```
+
+## 5. 性能优化建议
+
+1. 对于大型网格操作，考虑安装可选依赖项如 scipy, networkx, embreex
+2. 使用 process=False 参数避免加载时的预处理
+3. 利用缓存机制避免重复计算
+4. 对于大量光线投射操作，使用 Embree 加速（需要安装 pyembree）
+
+## 6. 注意事项
+
+1. API 不完全稳定，生产环境中应指定版本号
+2. 某些功能需要安装额外依赖项
+3. 对于非封闭网格，一些属性（如体积）可能无法正确计算
+4. 处理大型网格时需要注意内存使用情况

@@ -91,7 +91,7 @@ class PlateFeatureAgent:
         
         # 聚类相似法向量的面
         normal_clusters = {}
-        angle_threshold = np.cos(np.radians(5))  # 5度阈值
+        angle_threshold = np.cos(np.radians(1))  # 5度阈值
         
         for i, normal in enumerate(face_normals):
             # 将法向量归一化

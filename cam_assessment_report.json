@@ -1,0 +1,31 @@
+{
+  "file_path": "test_cam_model.stl",
+  "geometry": {
+    "volume_mm3": 40000.0,
+    "volume_cm3": 40.0,
+    "weight_kg": 0.314,
+    "surface_area_mm2": 7600.0,
+    "dimensions_mm": {
+      "length": 50.0,
+      "width": 40.0,
+      "height": 20.0
+    },
+    "aspect_ratio": 2.5
+  },
+  "assessment": {
+    "difficulty_level": "easy",
+    "complexity_score": 80.0,
+    "dimension_score": 90,
+    "volume_score": 90,
+    "surface_score": 60
+  },
+  "estimates": {
+    "processing_time_hours": 0.7,
+    "material_cost": 6.28,
+    "machining_cost": 105.0,
+    "tool_cost": 10.5,
+    "fixture_cost": 50.0,
+    "total_cost": 171.78
+  },
+  "recommendations": []
+}

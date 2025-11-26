@@ -1,0 +1,348 @@
+# Trimesh 使用示例中文文档
+
+## 1. 基础使用示例
+
+### 1.1 创建和显示简单网格
+```python
+import numpy as np
+import trimesh
+
+# 从顶点和面创建网格
+mesh = trimesh.Trimesh(vertices=[[0, 0, 0], [0, 0, 1], [0, 1, 0]],
+                       faces=[[0, 1, 2]])
+
+# 显示网格
+mesh.show()
+
+# 加载网格文件
+mesh = trimesh.load_mesh('models/CesiumMilkTruck.glb')
+
+# 检查网格属性
+print(f"网格是否封闭: {mesh.is_watertight}")
+print(f"网格欧拉数: {mesh.euler_number}")
+```
+
+### 1.2 网格基本操作
+```python
+import trimesh
+
+# 加载网格
+mesh = trimesh.load_mesh('model.obj')
+
+# 获取网格信息
+print(f"顶点数量: {len(mesh.vertices)}")
+print(f"面数量: {len(mesh.faces)}")
+print(f"体积: {mesh.volume}")
+
+# 计算凸包
+print(f"网格体积与凸包体积比: {mesh.volume / mesh.convex_hull.volume}")
+
+# 设置网格质心为原点
+mesh.apply_translation(-mesh.center_mass)
+
+# 计算惯性矩
+print(f"惯性矩矩阵: {mesh.moment_inertia}")
+
+# 分割网格（按连接组件）
+split_meshes = mesh.split()
+
+# 面片着色
+for facet in mesh.facets:
+    mesh.visual.face_colors[facet] = trimesh.visual.random_color()
+
+# 显示网格
+mesh.show()
+```
+
+### 1.3 网格变换
+```python
+import trimesh
+import numpy as np
+
+# 创建网格
+mesh = trimesh.load_mesh('model.stl')
+
+# 平移变换
+translation_matrix = trimesh.transformations.translation_matrix([10, 0, 0])
+mesh.apply_transform(translation_matrix)
+
+# 旋转变换
+rotation_matrix = trimesh.transformations.rotation_matrix(
+    np.pi/4, [0, 1, 0])  # 绕Y轴旋转45度
+mesh.apply_transform(rotation_matrix)
+
+# 随机变换
+mesh.apply_transform(trimesh.transformations.random_rotation_matrix())
+```
+
+## 2. 高级功能示例
+
+### 2.1 碰撞检测
+```python
+import trimesh
+
+# 创建两个立方体
+cube1 = trimesh.creation.box(extents=[1, 1, 1])
+cube2 = trimesh.creation.box(extents=[1, 1, 1])
+
+# 移动第二个立方体
+cube2.apply_translation([0.5, 0.5, 0.5])
+
+# 检测碰撞
+manager = trimesh.collision.CollisionManager()
+manager.add_object('cube1', cube1)
+manager.add_object('cube2', cube2)
+is_collision = manager.in_collision_internal()
+
+print(f"是否发生碰撞: {is_collision}")
+```
+
+### 2.2 布尔运算
+```python
+import trimesh
+
+# 创建基本几何体
+cube = trimesh.creation.box(extents=[1, 1, 1])
+sphere = trimesh.creation.icosphere(subdivisions=2, radius=0.7)
+
+# 执行布尔运算
+# 并集
+union = cube.union(sphere)
+
+# 交集
+intersection = cube.intersection(sphere)
+
+# 差集
+difference = cube.difference(sphere)
+
+# 显示结果
+difference.show()
+```
+
+### 2.3 射线投射
+```python
+import trimesh
+import numpy as np
+
+# 加载网格
+mesh = trimesh.load_mesh('model.obj')
+
+# 定义射线起点和方向
+ray_origins = np.array([[0, 0, 5]])
+ray_directions = np.array([[0, 0, -1]])
+
+# 执行射线-网格交点计算
+locations, index_ray, index_tri = mesh.ray.intersects_location(
+    ray_origins=ray_origins,
+    ray_directions=ray_directions)
+
+print(f"交点位置: {locations}")
+print(f"射线索引: {index_ray}")
+print(f"三角面索引: {index_tri}")
+```
+
+### 2.4 网格切片
+```python
+import trimesh
+import numpy as np
+
+# 加载网格
+mesh = trimesh.load_mesh('model.stl')
+
+# 定义切片平面（法向量和原点）
+plane_normal = [0, 0, 1]
+plane_origin = [0, 0, 0]
+
+# 计算截面
+section = mesh.section(plane_normal=plane_normal,
+                       plane_origin=plane_origin)
+
+# 将截面转换为路径
+section_path = section.to_planar()[0]
+
+# 显示截面
+section_path.show()
+```
+
+### 2.5 网格简化
+```python
+import trimesh
+
+# 加载网格
+mesh = trimesh.load_mesh('complex_model.obj')
+
+# 网格简化（二次误差网格简化）
+simplified = mesh.simplify_quadric_decimation(face_count=1000)
+
+# 比较简化前后的面数
+print(f"简化前面数: {len(mesh.faces)}")
+print(f"简化后面数: {len(simplified.faces)}")
+
+# 显示简化后的网格
+simplified.show()
+```
+
+## 3. 场景操作示例
+
+### 3.1 创建和操作场景
+```python
+import trimesh
+import numpy as np
+
+# 创建场景
+scene = trimesh.Scene()
+
+# 添加几何体
+mesh1 = trimesh.creation.box(extents=[1, 1, 1])
+mesh2 = trimesh.creation.icosphere(subdivisions=2)
+
+# 添加到场景
+scene.add_geometry(mesh1, node_name="cube")
+scene.add_geometry(mesh2, node_name="sphere")
+
+# 设置变换
+transform = trimesh.transformations.translation_matrix([2, 0, 0])
+scene.graph.update("sphere", transform=transform)
+
+# 显示场景
+scene.show()
+```
+
+### 3.2 相机设置
+```python
+import trimesh
+import numpy as np
+
+# 创建场景
+scene = trimesh.Scene()
+mesh = trimesh.load_mesh('model.obj')
+scene.add_geometry(mesh)
+
+# 设置相机
+scene.set_camera(angles=[np.pi/4, 0, 0], distance=2)
+
+# 保存场景图像
+png = scene.save_image(resolution=(1024, 1024))
+with open('scene.png', 'wb') as f:
+    f.write(png)
+```
+
+## 4. 网格分析示例
+
+### 4.1 网格质量分析
+```python
+import trimesh
+
+# 加载网格
+mesh = trimesh.load_mesh('model.stl')
+
+# 网格属性分析
+print(f"表面积: {mesh.area}")
+print(f"体积: {mesh.volume}")
+print(f"是否封闭: {mesh.is_watertight}")
+print(f"是否一致缠绕: {mesh.is_winding_consistent}")
+print(f"欧拉数: {mesh.euler_number}")
+
+# 计算边界框
+print(f"轴对齐边界框: {mesh.bounding_box.extents}")
+print(f"最小体积定向边界框: {mesh.bounding_box_oriented.primitive.extents}")
+
+# 计算最近点
+points = np.array([[0, 0, 10]])
+closest_points, distances = trimesh.proximity.closest_point(mesh, points)
+print(f"最近点: {closest_points}")
+print(f"距离: {distances}")
+```
+
+### 4.2 表面采样
+```python
+import trimesh
+import numpy as np
+
+# 加载网格
+mesh = trimesh.load_mesh('model.obj')
+
+# 在网格表面采样点
+sample_points = mesh.sample(1000)
+
+# 计算采样点的法线
+sample_normals = mesh.face_normals[mesh.faces[mesh.nearest.on_surface(sample_points)[1]]]
+
+print(f"采样点数量: {len(sample_points)}")
+print(f"采样点形状: {sample_points.shape}")
+```
+
+## 5. 文件操作示例
+
+### 5.1 加载和导出
+```python
+import trimesh
+
+# 加载不同格式的文件
+obj_mesh = trimesh.load_mesh('model.obj')
+stl_mesh = trimesh.load_mesh('model.stl')
+ply_mesh = trimesh.load_mesh('model.ply')
+
+# 导出为不同格式
+mesh = trimesh.load_mesh('input.obj')
+mesh.export('output.stl')
+mesh.export('output.ply')
+mesh.export('output.glb')
+```
+
+### 5.2 批量处理
+```python
+import trimesh
+import os
+
+# 批量处理目录中的所有网格文件
+input_dir = 'input_models'
+output_dir = 'output_models'
+
+os.makedirs(output_dir, exist_ok=True)
+
+for filename in os.listdir(input_dir):
+    if filename.endswith(('.obj', '.stl', '.ply')):
+        # 加载网格
+        filepath = os.path.join(input_dir, filename)
+        mesh = trimesh.load_mesh(filepath)
+        
+        # 简化网格
+        simplified = mesh.simplify_quadric_decimation(face_count=1000)
+        
+        # 导出简化后的网格
+        output_path = os.path.join(output_dir, filename)
+        simplified.export(output_path)
+        
+        print(f"处理完成: {filename}")
+```
+
+## 6. 创建基本几何体
+
+### 6.1 基本形状
+```python
+import trimesh
+
+# 创建立方体
+box = trimesh.creation.box(extents=[1, 2, 3])
+
+# 创建球体
+sphere = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
+
+# 创建圆柱体
+cylinder = trimesh.creation.cylinder(radius=1.0, height=2.0)
+
+# 创建胶囊体
+capsule = trimesh.creation.capsule(radius=1.0, height=2.0)
+
+# 显示所有形状
+scene = trimesh.Scene([
+    box, 
+    sphere.apply_translation([3, 0, 0]), 
+    cylinder.apply_translation([0, 3, 0]), 
+    capsule.apply_translation([3, 3, 0])
+])
+scene.show()
+```
+
+这些示例展示了trimesh库的主要功能和使用方法，包括网格创建、加载、操作、分析和可视化等各个方面。

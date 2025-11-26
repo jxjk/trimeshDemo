@@ -1,0 +1,172 @@
+# trimesh 4.10.0 文档
+
+## 基本安装
+
+保持trimesh易于安装是核心目标，因此唯一的硬依赖是 `numpy <http://www.numpy.org/>`__。安装其他包会增加功能但不是必需的。最简单的仅使用numpy的安装方式：
+
+```
+pip install trimesh
+```
+
+最小化安装可以将许多支持的格式（STL、PLY、OBJ、GLTF/GLB）加载到numpy.ndarray值中。安装软依赖项后可以获得更多的功能，包括凸包（scipy）、图操作（networkx）、快速射线查询（embreex）、矢量路径处理（shapely和rtree）、XML格式如3DXML/XAML/3MF（lxml）、预览窗口（pyglet）、更快的缓存检查（xxhash）等。
+
+要安装在Linux x86_64、MacOS ARM和Windows x86_64上通过pip通常能干净安装二进制文件的软依赖项的trimesh，请执行：
+
+```
+pip install trimesh[easy]
+```
+
+如果您支持不同的平台或为应用程序冻结依赖项，我们建议您不要使用额外选项，即依赖trimesh scipy而不是trimesh[easy]。更多信息请参见高级安装文档。
+
+## 快速开始
+
+以下是一个从文件加载网格并对面进行着色的例子（此示例的格式良好的笔记本版本）。
+
+```python
+import numpy as np
+import trimesh
+
+# 连接到日志记录器，以便trimesh消息将打印到控制台
+trimesh.util.attach_to_log()
+
+# 可以从现有的面和顶点数据创建网格对象
+mesh = trimesh.Trimesh(vertices=[[0, 0, 0], [0, 0, 1], [0, 1, 0]],
+                       faces=[[0, 1, 2]])
+
+# 默认情况下，Trimesh会进行轻微处理，
+# 这将移除任何NaN值并合并共享位置的顶点
+# 如果您不想在加载时这样做，可以传递`process=False`
+mesh = trimesh.Trimesh(vertices=[[0, 0, 0], [0, 0, 1], [0, 1, 0]],
+                       faces=[[0, 1, 2]],
+                       process=False)
+
+# 某些格式如`glb`表示具有多个实例的多个网格
+# 并且`load_mesh`将不可逆地连接它们，将其作为场景加载
+# 如果您需要实例信息：
+#   `scene = trimesh.load_scene('models/CesiumMilkTruck.glb')`
+mesh = trimesh.load_mesh('models/CesiumMilkTruck.glb')
+
+# 当前网格是否封闭？
+mesh.is_watertight
+
+# 网格的欧拉数是多少？
+mesh.euler_number
+
+# 凸包是另一个可作为属性使用的Trimesh对象
+# 让我们比较一下网格的体积与其凸包的体积
+print(mesh.volume / mesh.convex_hull.volume)
+
+# 由于网格是封闭的，这意味着存在一个体积
+# 其质心是通过表面积分方法计算的
+# 我们可以将其设置为我们网格的原点。直接修改顶点是完全可以的：
+#   mesh.vertices -= mesh.center_mass
+# 尽管这将完全清除缓存，包括面法线
+# 因为我们不知道它们是否仍然有效。使用平移方法
+# 将尝试保存仍然有效的缓存值：
+mesh.apply_translation(-mesh.center_mass)
+
+# 网格的(3, 3)惯性矩是什么？
+mesh.moment_inertia
+
+# 如果网格中有多个物体，我们可以根据面邻接的连通分量拆分网格
+# 由于这个示例网格是单个封闭体，我们得到一个网格列表
+mesh.split()
+
+# 面片是共面相邻面的组
+# 将每个面片设置为随机颜色
+# 颜色默认为8位RGBA (n, 4) np.uint8
+for facet in mesh.facets:
+    mesh.visual.face_colors[facet] = trimesh.visual.random_color()
+
+# 如果您已通过pip安装了pyglet和scipy，则在opengl窗口中预览网格
+mesh.show()
+
+# transform方法可以传递一个(4, 4)矩阵并会干净地应用变换
+mesh.apply_transform(trimesh.transformations.random_rotation_matrix())
+
+# 轴对齐包围盒可用
+mesh.bounding_box.extents
+
+# 最小体积定向包围盒也可用
+# 原始体是Trimesh对象的子类，它自动从存储在'primitive'属性中的数据生成面和顶点
+mesh.bounding_box_oriented.primitive.extents
+mesh.bounding_box_oriented.primitive.transform
+
+# 显示附加了其定向包围盒的网格
+# 包围盒是一个trimesh.primitives.Box对象，它是Trimesh的子类，在请求时惰性评估以填充顶点和面
+# （在查看器中按w键查看三角形）
+(mesh + mesh.bounding_box_oriented).show()
+
+# 网格的包围球和包围圆柱体也可用
+# 并且将是每种类型的最小体积版本
+# 除了在某些退化情况下，它们不会比最小二乘拟合版本更差
+print(mesh.bounding_box_oriented.volume,
+      mesh.bounding_cylinder.volume,
+      mesh.bounding_sphere.volume)
+```
+
+## 功能特性
+
+- 从二进制/ASCII STL、Wavefront OBJ、ASCII OFF、二进制/ASCII PLY、GLTF/GLB 2.0、3MF、XAML、3DXML等导入网格
+- 将网格导出为GLB/GLTF、二进制STL、二进制PLY、ASCII OFF、OBJ、COLLADA等
+- 使用DXF或SVG文件导入和导出2D或3D矢量路径
+- 使用OpenGL pyglet窗口预览网格，或在jupyter或marimo笔记本中使用three.js内联预览
+- 使用MD5、zlib CRC或xxhash从子类化的numpy数组进行自动哈希以跟踪更改，并内部缓存昂贵的值
+- 计算面邻接、面角度、顶点缺陷、凸包等
+- 计算二维轮廓的横截面，或将网格切片以获得三维剩余网格，例如用于3D打印的切片
+- 使用networkx或scipy.sparse基于面连通性拆分网格
+- 计算质量属性，包括体积、质心、惯性矩、主惯性矩分量等
+- 修复三角形缠绕、法线和四边形/三角形孔洞的简单问题
+- 计算旋转/平移/镶嵌不变标识符并查找重复网格
+- 检查网格是否封闭、凸等
+- 对网格表面进行采样
+- 射线-网格查询，包括位置、三角形索引等
+- 使用Manifold3D或Blender对网格进行布尔运算（交集、并集、差集）
+- 对封闭网格进行体素化
+- 使用拉普拉斯平滑算法（经典、Taubin、Humphrey）平滑封闭网格
+- 细分网格的面
+- 为网格近似最小体积定向包围盒和球体
+- 计算网格表面上最近点和有符号距离
+- 原始对象（立方体、圆柱体、球体、挤压体），它们是子类化的Trimesh对象，具有所有相同的功能（惯性、查看器等）
+- 可渲染的简单场景图和变换树（pyglet窗口、jupyter/marimo笔记本中的three.js或导出）
+- 许多实用函数，如变换点、单位化向量、对齐向量、跟踪numpy数组变化、分组行等
+
+## 附加说明
+
+- 查看GitHub网络中人们做的酷炫作品
+- 一般来说，trimesh API更改应该有一年的期间来打印`warnings.DeprecationWarning`，尽管这并不总是可能的（例如，已经搁置了几年的pyglet2查看器重写）
+- Docker容器在Docker Hub上可用作`trimesh/trimesh <https://hub.docker.com/r/trimesh/trimesh/tags>`__，文档中有容器指南
+- 如果您正在选择使用哪种格式，您可能想尝试GLB作为一种快速现代选项
+
+### 链接
+
+- Github
+
+### 安装
+
+- 安装
+- 什么使依赖项变得容易？
+- 冻结依赖项
+- Conda包
+- 依赖项概述
+- 添加依赖项
+
+### 示例
+
+- 示例
+
+### 几何格式
+
+- 几何格式
+
+### 贡献
+
+- 贡献
+
+### Docker
+
+- Docker
+
+### API参考
+
+- API参考
